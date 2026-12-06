@@ -17,22 +17,36 @@ Routes
                               body: {"car_id": 425, "km_month": 1000, "city_share": 55, "fuel_price": 100}
                               or, from the monthly fuel bill:
                                     {"car_id": 425, "mode": "fuel", "fuel_spend_month": 8000, "fuel_price": 100}
-  GET    /api/history         saved estimates, oldest first
+  GET    /api/history         saved estimates, oldest first (your own when signed in)
   POST   /api/history         save an estimate   body: a profile as for /api/estimate, plus an optional "note"
   DELETE /api/history/<id>    delete one saved estimate
   DELETE /api/history         delete all saved estimates
 
+Accounts (a signed cookie keeps you signed in for 30 days)
+  POST   /api/auth/register   create an account and sign in   body: {"name", "email", "password"}
+  POST   /api/auth/login      sign in                          body: {"email", "password"}
+  POST   /api/auth/logout     sign out
+  GET    /api/auth/me         who is signed in: {"user": {...}} or {"user": null}
+  PUT    /api/auth/settings   remember your car, driving and prices for your account
+
 Options (environment variables)
   PORT=8001                 use another port
   NO_BROWSER=1              do not open the browser
-  HISTORY_DB=path/to.db     where saved estimates are kept (default data/history.db)
+  HISTORY_DB=path/to.db     where accounts and saved estimates are kept (default data/history.db)
+  SECRET_KEY=...            key that signs the sign-in cookie (default: a random key saved in
+                            data/secret_key.txt on the first run; never put it on GitHub)
 """
+import json
 import os
+import re
+import secrets
 import sqlite3
 import subprocess
 import sys
 import threading
+import time
 import webbrowser
+from datetime import timedelta
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -46,7 +60,8 @@ HISTORY_DB = Path(os.environ.get("HISTORY_DB", ROOT / "data" / "history.db"))
 try:
     import joblib
     import pandas as pd
-    from flask import Flask, jsonify, request, send_from_directory
+    from flask import Flask, jsonify, request, send_from_directory, session
+    from werkzeug.security import check_password_hash, generate_password_hash
 except ImportError as err:
     sys.exit(f"Missing package: {err.name}. Install the packages first:\n"
              f"    {Path(sys.executable).name} -m pip install -r requirements.txt")
@@ -74,12 +89,28 @@ def init_history():
     HISTORY_DB.parent.mkdir(parents=True, exist_ok=True)
     with db() as con:
         con.executescript((ROOT / "sql" / "history.sql").read_text(encoding="utf-8"))
+        columns = {row["name"] for row in con.execute("PRAGMA table_info(estimates)")}
+        if "user_id" not in columns:   # database from an older version of the project
+            con.execute("ALTER TABLE estimates ADD COLUMN user_id INTEGER REFERENCES users(id) ON DELETE CASCADE")
+
+
+def secret_key():
+    """Key that signs the sign-in cookie: SECRET_KEY, or a random one kept in data/secret_key.txt."""
+    if os.environ.get("SECRET_KEY"):
+        return os.environ["SECRET_KEY"]
+    path = ROOT / "data" / "secret_key.txt"
+    if not path.exists():
+        path.write_text(secrets.token_hex(32), encoding="utf-8")
+    return path.read_text(encoding="utf-8").strip()
 
 
 ensure_models()
 init_history()
 
 app = Flask(__name__, static_folder=None)
+app.secret_key = secret_key()
+app.config.update(SESSION_COOKIE_HTTPONLY=True, SESSION_COOKIE_SAMESITE="Lax",
+                  PERMANENT_SESSION_LIFETIME=timedelta(days=30))
 spec_model = joblib.load(ROOT / "models" / "co2_spec_model.joblib")
 tier_model = joblib.load(ROOT / "models" / "tier_classifier.joblib")
 factors = load_factors()
@@ -111,6 +142,113 @@ def read_profile(body):
     return profile, None
 
 
+# ------------------------------------------------------------------ accounts
+EMAIL = re.compile(r"^[^@\s]+@[^@\s]+\.[^@\s]+$")
+SETTING_KEYS = {"car_id": int, "mode": str, "km_month": float, "fuel_spend_month": float, "city_share": float,
+                "fuel_price": float, "elec_price": float}
+failed_logins = {}   # email -> times of recent failed attempts (slows down password guessing)
+
+
+def current_user():
+    """The signed-in user as a dict, or None."""
+    user_id = session.get("user_id")
+    if user_id is None:
+        return None
+    with db() as con:
+        row = con.execute("SELECT id, name, email, settings, created_at FROM users WHERE id = ?", (user_id,)).fetchone()
+    if row is None:   # account deleted
+        session.clear()
+        return None
+    user = dict(row)
+    user["settings"] = json.loads(user["settings"]) if user["settings"] else None
+    return user
+
+
+def hash_password(password):
+    try:
+        return generate_password_hash(password)                     # scrypt
+    except (ValueError, AttributeError):
+        return generate_password_hash(password, "pbkdf2:sha256")     # Python built without scrypt
+
+
+def sign_in(user_id):
+    session.clear()
+    session["user_id"] = user_id
+    session.permanent = True
+
+
+@app.post("/api/auth/register")
+def register():
+    body = request.get_json(force=True, silent=True) or {}
+    name = str(body.get("name", "")).strip()
+    email = str(body.get("email", "")).strip().lower()
+    password = str(body.get("password", ""))
+    if not 1 <= len(name) <= 60:
+        return jsonify({"error": "Enter your name (up to 60 characters)."}), 400
+    if len(email) > 120 or not EMAIL.match(email):
+        return jsonify({"error": "Enter a valid email address."}), 400
+    if not 8 <= len(password) <= 200:
+        return jsonify({"error": "Use a password of at least 8 characters."}), 400
+    try:
+        with db() as con:
+            cur = con.execute("INSERT INTO users (name, email, password_hash) VALUES (?, ?, ?)",
+                              (name, email, hash_password(password)))
+    except sqlite3.IntegrityError:
+        return jsonify({"error": "An account with this email already exists. Sign in instead."}), 409
+    sign_in(cur.lastrowid)
+    return jsonify({"user": current_user()}), 201
+
+
+@app.post("/api/auth/login")
+def login():
+    body = request.get_json(force=True, silent=True) or {}
+    email = str(body.get("email", "")).strip().lower()
+    password = str(body.get("password", ""))
+    now = time.time()
+    recent = [t for t in failed_logins.get(email, []) if now - t < 600]
+    if len(recent) >= 5:
+        return jsonify({"error": "Too many wrong passwords. Wait 10 minutes and try again."}), 429
+    with db() as con:
+        row = con.execute("SELECT id, password_hash FROM users WHERE email = ?", (email,)).fetchone()
+    if row is None or not check_password_hash(row["password_hash"], password):
+        failed_logins[email] = recent + [now]
+        return jsonify({"error": "The email or password is not correct."}), 401
+    failed_logins.pop(email, None)
+    sign_in(row["id"])
+    return jsonify({"user": current_user()})
+
+
+@app.post("/api/auth/logout")
+def logout():
+    session.clear()
+    return jsonify({"user": None})
+
+
+@app.get("/api/auth/me")
+def me():
+    return jsonify({"user": current_user()})
+
+
+@app.put("/api/auth/settings")
+def save_settings():
+    user = current_user()
+    if user is None:
+        return jsonify({"error": "Sign in first."}), 401
+    body = request.get_json(force=True, silent=True) or {}
+    settings = {}
+    for key, cast in SETTING_KEYS.items():
+        if key in body:
+            try:
+                settings[key] = cast(body[key])
+            except (TypeError, ValueError):
+                return jsonify({"error": f"{key} has the wrong type"}), 400
+    if settings.get("mode") not in (None, "distance", "fuel"):
+        return jsonify({"error": "mode must be distance or fuel"}), 400
+    with db() as con:
+        con.execute("UPDATE users SET settings = ? WHERE id = ?", (json.dumps(settings), user["id"]))
+    return jsonify({"settings": settings})
+
+
 @app.get("/")
 def index():
     return send_from_directory(WEB, "index.html")
@@ -125,7 +263,7 @@ def static_files(name):
 def health():
     return jsonify({"status": "ok", "model": type(spec_model.named_steps["model"]).__name__,
                     "classifier": type(tier_model.named_steps["model"]).__name__,
-                    "cars": int(len(models)), "electric_cars": int(len(evs)), "history": True})
+                    "cars": int(len(models)), "electric_cars": int(len(evs)), "history": True, "accounts": True})
 
 
 @app.post("/api/predict")
@@ -157,10 +295,16 @@ def api_estimate():
                     "recommendations": recommend(profile, factors, models, evs)})
 
 
+def user_id():
+    """Whose history: the signed-in user, or None for estimates saved without signing in."""
+    user = current_user()
+    return user["id"] if user else None
+
+
 @app.get("/api/history")
 def history_list():
     with db() as con:
-        rows = con.execute("SELECT * FROM estimates ORDER BY saved_at, id").fetchall()
+        rows = con.execute("SELECT * FROM estimates WHERE user_id IS ? ORDER BY saved_at, id", (user_id(),)).fetchall()
     return jsonify([dict(r) for r in rows])
 
 
@@ -174,9 +318,9 @@ def history_add():
     note = str(body.get("note", ""))[:200] or None
     with db() as con:
         cur = con.execute(
-            "INSERT INTO estimates (car_id, car, mode, km_month, city_share, fuel_price, total_kg, fuel_cost, note)"
-            " VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
-            (profile["car_id"], e["car"], profile["mode"], round(e["km_month"], 1), profile["city_share"],
+            "INSERT INTO estimates (user_id, car_id, car, mode, km_month, city_share, fuel_price, total_kg, fuel_cost, note)"
+            " VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+            (user_id(), profile["car_id"], e["car"], profile["mode"], round(e["km_month"], 1), profile["city_share"],
              profile["fuel_price"], e["total_kg"], e["fuel_cost"], note))
         row = con.execute("SELECT * FROM estimates WHERE id = ?", (cur.lastrowid,)).fetchone()
     return jsonify(dict(row)), 201
@@ -185,14 +329,14 @@ def history_add():
 @app.delete("/api/history/<int:entry_id>")
 def history_delete(entry_id):
     with db() as con:
-        deleted = con.execute("DELETE FROM estimates WHERE id = ?", (entry_id,)).rowcount
+        deleted = con.execute("DELETE FROM estimates WHERE id = ? AND user_id IS ?", (entry_id, user_id())).rowcount
     return (jsonify({"deleted": entry_id}), 200) if deleted else (jsonify({"error": "No such entry"}), 404)
 
 
 @app.delete("/api/history")
 def history_clear():
     with db() as con:
-        n = con.execute("DELETE FROM estimates").rowcount
+        n = con.execute("DELETE FROM estimates WHERE user_id IS ?", (user_id(),)).rowcount
     return jsonify({"deleted": n})
 
 
@@ -201,7 +345,7 @@ if __name__ == "__main__":
     url = f"http://127.0.0.1:{port}"
     print("\n  Carbon Footprint Estimation and Recommendation System")
     print(f"  Website running at {url}")
-    print(f"  Saved estimates are kept in {HISTORY_DB}")
+    print(f"  Accounts and saved estimates are kept in {HISTORY_DB}")
     print("  Press Ctrl+C to stop.\n", flush=True)
     if not os.environ.get("NO_BROWSER"):
         threading.Timer(1.2, lambda: webbrowser.open(url)).start()

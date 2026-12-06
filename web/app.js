@@ -21,18 +21,28 @@
 
   // ------------------------------------------------------------ state (remembered in the browser)
   const KEYS = ["car_id", "mode", "km_month", "fuel_spend_month", "city_share", "fuel_price", "elec_price", "cmp_a", "cmp_b"];
+  const SETTINGS = ["car_id", "mode", "km_month", "fuel_spend_month", "city_share", "fuel_price", "elec_price"];   // kept in an account
   const state = { ...F.DEFAULT_PROFILE, car_id: DEFAULT_CAR, cmp_a: null, cmp_b: null };
+  /** Copies saved values into the state, skipping anything of the wrong type. */
+  function applySettings(s) {
+    KEYS.forEach(k => {
+      if (k === "mode") { if (s[k] === "fuel" || s[k] === "distance") state[k] = s[k]; }
+      else if (typeof s[k] === "number" && isFinite(s[k])) state[k] = s[k];
+    });
+    if (!byId.has(state.car_id)) state.car_id = DEFAULT_CAR;
+  }
   let storage = null;
   try { storage = window.localStorage; storage.getItem("cfs-car"); } catch (e) { storage = null; }
-  try {
-    const s = JSON.parse((storage && storage.getItem("cfs-car")) || "{}");
-    KEYS.forEach(k => { if (typeof s[k] === "number" || (k === "mode" && (s[k] === "fuel" || s[k] === "distance"))) state[k] = s[k]; });
-  } catch (e) { /* ignore a broken saved value */ }
-  if (!byId.has(state.car_id)) state.car_id = DEFAULT_CAR;
+  try { applySettings(JSON.parse((storage && storage.getItem("cfs-car")) || "{}")); } catch (e) { /* ignore a broken saved value */ }
+  let syncTimer = null;
   const save = () => {
-    if (!storage) return;
-    try { storage.setItem("cfs-car", JSON.stringify(Object.fromEntries(KEYS.map(k => [k, state[k]])))); } catch (e) { /* full or blocked */ }
+    if (storage) try { storage.setItem("cfs-car", JSON.stringify(Object.fromEntries(KEYS.map(k => [k, state[k]])))); } catch (e) { /* full or blocked */ }
+    if (account.user) {   // signed in: remember the settings in the account too
+      clearTimeout(syncTimer);
+      syncTimer = setTimeout(() => api("auth/settings", { method: "PUT", body: JSON.stringify(Object.fromEntries(SETTINGS.map(k => [k, state[k]]))) }).catch(() => {}), 800);
+    }
   };
+  const account = { available: false, user: null };   // filled in by initServer()
   const car = () => byId.get(state.car_id);
 
   // ------------------------------------------------------------ tooltip
@@ -465,12 +475,18 @@
   const when = s => { const d = new Date(String(s).replace(" ", "T")); return isNaN(d) ? s : d.toLocaleString("en-IN", { day: "numeric", month: "short", year: "numeric", hour: "2-digit", minute: "2-digit" }); };
   const api = (path, opts) => fetch("api/" + path, { cache: "no-store", ...opts, headers: { "Content-Type": "application/json" } });
 
-  async function initHistory() {
-    if (location.protocol === "file:") { await loadHistory(); return; }   // opened as a file: no server to ask
-    try {
-      const r = await api("health");
-      if (r.ok && (await r.json()).history) hist.server = true;
-    } catch (e) { /* no server: static website */ }
+  /** Is the Python server there? Then history goes to its database and accounts work. */
+  async function initServer() {
+    if (location.protocol !== "file:") {   // opened as a file: no server to ask
+      try {
+        const r = await api("health");
+        if (r.ok) { const h = await r.json(); hist.server = !!h.history; account.available = !!h.accounts; }
+      } catch (e) { /* no server: static website */ }
+    }
+    if (account.available) {
+      try { const r = await api("auth/me"); if (r.ok) setUser((await r.json()).user, false); } catch (e) { /* ignore */ }
+    }
+    drawAccount();
     await loadHistory();
   }
   async function loadHistory() {
@@ -527,7 +543,8 @@
     const items = hist.items.slice().sort((x, y) => String(x.saved_at).localeCompare(String(y.saved_at)) || x.id - y.id);
     $("clearHist").hidden = !items.length;
     $("histWhere").textContent = hist.server
-      ? "Saved in the project's SQLite database (data/history.db) through the Flask server."
+      ? (account.user ? `Saved to your account (${account.user.email}) in the project's SQLite database.`
+        : "Saved in the project's SQLite database (data/history.db) without an account. Sign in to keep your own history and settings.")
       : hist.memoryOnly ? "This browser does not allow saving here, so the history lasts until you close the page. Run python python/app.py to keep it in a database."
       : "Saved in this browser only. Run the project with python python/app.py to keep the history in a SQLite database instead.";
 
@@ -573,6 +590,97 @@
   chart.addEventListener("mouseleave", hideTip);
   chart.addEventListener("focusin", e => { if (e.target.dataset.tip) tipFrom(e.target); });
   chart.addEventListener("focusout", hideTip);
+
+  // ------------------------------------------------------------ accounts (sign in / create account / sign out)
+  const initials = name => name.trim().split(/\s+/).slice(0, 2).map(w => w[0]).join("").toUpperCase();
+  function drawAccount() {
+    const u = account.user;
+    $("accountLabel").textContent = u ? u.name.split(/\s+/)[0] : "Sign in";
+    $("accountAvatar").innerHTML = u ? `<b>${esc(initials(u.name))}</b>`
+      : '<svg viewBox="0 0 24 24"><circle cx="12" cy="8" r="3.6"/><path d="M5 20.5v-1.2a7 7 0 0 1 14 0v1.2"/></svg>';
+    $("accountBtn").classList.toggle("signed-in", !!u);
+    $("accountBtn").setAttribute("aria-label", u ? `Account: ${u.name}` : "Sign in");
+    if (u) { $("menuName").textContent = u.name; $("menuEmail").textContent = u.email; }
+    else closeMenu();
+  }
+  /** Signed in (or out). fromForm: the user just signed in, so their settings replace or adopt the page's. */
+  function setUser(user, fromForm) {
+    account.user = user || null;
+    if (user && user.settings) {
+      applySettings(user.settings);
+      syncInputs(); update(); highlightRow();
+    } else if (user && fromForm) save();   // a new account starts from what is on screen
+    drawAccount();
+  }
+  const openMenu = () => { $("accountMenu").hidden = false; $("accountBtn").setAttribute("aria-expanded", "true"); };
+  function closeMenu() { $("accountMenu").hidden = true; $("accountBtn").setAttribute("aria-expanded", "false"); }
+  $("accountBtn").addEventListener("click", () => {
+    if (account.user) { if ($("accountMenu").hidden) openMenu(); else closeMenu(); }
+    else openAuth("signin");
+  });
+  document.addEventListener("click", e => { if (!e.target.closest(".account")) closeMenu(); });
+  $("signOutBtn").addEventListener("click", async () => {
+    try { await api("auth/logout", { method: "POST" }); } catch (e) { /* ignore */ }
+    setUser(null); await loadHistory(); $("accountBtn").focus();
+  });
+
+  let authMode = "signin", authReturn = null;
+  function setAuthMode(mode) {
+    authMode = mode;
+    const reg = mode === "register";
+    $("authTitle").textContent = reg ? "Create an account" : "Sign in";
+    $("authLead").textContent = reg ? "Your saved estimates and settings will follow you to any device that uses this project's server."
+      : "Keep your saved estimates and settings in your account.";
+    $("tabSignIn").setAttribute("aria-selected", String(!reg));
+    $("tabRegister").setAttribute("aria-selected", String(reg));
+    $("nameField").hidden = !reg; $("passHint").hidden = !reg;
+    $("authPassword").setAttribute("autocomplete", reg ? "new-password" : "current-password");
+    $("authSubmit").textContent = reg ? "Create account" : "Sign in";
+    $("authError").textContent = "";
+  }
+  function openAuth(mode) {
+    authReturn = document.activeElement;
+    $("authOnline").hidden = !account.available;
+    $("authOffline").hidden = account.available;
+    if (account.available) setAuthMode(mode);
+    $("authModal").classList.add("open");
+    (account.available ? (mode === "register" ? $("authName") : $("authEmail")) : $("authOk")).focus();
+  }
+  function closeAuth() {
+    $("authModal").classList.remove("open"); $("authPassword").value = "";
+    if (authReturn) authReturn.focus();
+  }
+  $("tabSignIn").addEventListener("click", () => setAuthMode("signin"));
+  $("tabRegister").addEventListener("click", () => setAuthMode("register"));
+  $("authClose").addEventListener("click", closeAuth);
+  $("authOk").addEventListener("click", closeAuth);
+  $("authModal").addEventListener("click", e => { if (e.target.id === "authModal") closeAuth(); });
+  document.addEventListener("keydown", e => {
+    if (e.key === "Escape" && $("authModal").classList.contains("open")) closeAuth();
+    if (e.key === "Escape" && !$("accountMenu").hidden) { closeMenu(); $("accountBtn").focus(); }
+  });
+  $("authForm").addEventListener("submit", async e => {
+    e.preventDefault();
+    const reg = authMode === "register";
+    const body = { email: $("authEmail").value.trim(), password: $("authPassword").value };
+    if (reg) body.name = $("authName").value.trim();
+    // the same checks as the server, so mistakes show at once
+    const problem = reg && !body.name ? "Enter your name." : !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(body.email) ? "Enter a valid email address."
+      : reg && body.password.length < 8 ? "Use a password of at least 8 characters." : !body.password ? "Enter your password." : "";
+    if (problem) { $("authError").textContent = problem; return; }
+    $("authSubmit").disabled = true; $("authError").textContent = "";
+    try {
+      const r = await api(reg ? "auth/register" : "auth/login", { method: "POST", body: JSON.stringify(body) });
+      const j = await r.json().catch(() => ({}));
+      if (!r.ok) { $("authError").textContent = j.error || "Something went wrong. Try again."; return; }
+      setUser(j.user, true); closeAuth(); await loadHistory();
+      const note = $("savedNote");
+      note.textContent = reg ? `Welcome, ${j.user.name.split(/\s+/)[0]}. Your account is ready.` : `Signed in as ${j.user.name}.`;
+      clearTimeout(note._t); note._t = setTimeout(() => { note.textContent = ""; }, 5000);
+    } catch (err) {
+      $("authError").textContent = "The server did not answer. Is python python/app.py still running?";
+    } finally { $("authSubmit").disabled = false; }
+  });
 
   // ------------------------------------------------------------ model database
   let filtered = models, limit = 15, sortKey = "co2_g_km", sortDir = 1;
@@ -667,5 +775,5 @@
   $("nBMW").textContent = `${models.filter(m => m.make === "BMW").length} models`;
   $("nMerc").textContent = `${models.filter(m => m.make === "Mercedes-Benz").length} models`;
   $("classFilter").innerHTML += [...new Set(models.map(m => m.vehicle_class))].sort().map(c => `<option value="${c}">${F.classLabel(c)}</option>`).join("");
-  buildGauge(); syncInputs(); drawTable(); update(); initHistory();
+  buildGauge(); syncInputs(); drawTable(); update(); initServer();
 })();

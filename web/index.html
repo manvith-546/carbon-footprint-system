@@ -31,6 +31,17 @@
     <span class="sr">Search all models</span>
     <input id="quickSearch" type="search" placeholder="Search a model" autocomplete="off">
   </label>
+  <div class="account">
+    <button type="button" class="account-btn" id="accountBtn" aria-haspopup="true" aria-expanded="false">
+      <span class="avatar" id="accountAvatar" aria-hidden="true"><svg viewBox="0 0 24 24"><circle cx="12" cy="8" r="3.6"/><path d="M5 20.5v-1.2a7 7 0 0 1 14 0v1.2"/></svg></span>
+      <span class="account-label" id="accountLabel">Sign in</span>
+    </button>
+    <div class="account-menu" id="accountMenu" hidden>
+      <p><b id="menuName"></b><span id="menuEmail"></span></p>
+      <p class="muted" id="menuNote">Your history and settings are saved to your account.</p>
+      <button type="button" class="outline small" id="signOutBtn">Sign out</button>
+    </div>
+  </div>
 </header>
 
 <main id="top">
@@ -292,6 +303,34 @@
     <h2 id="modalTitle"></h2>
     <dl class="modal-specs" id="modalBody"></dl>
     <div class="modal-actions"><button class="btn" id="modalUse" type="button">Use this car</button><button class="outline" id="modalDone" type="button">Close</button></div>
+  </div>
+</div>
+
+<div class="modal" id="authModal" role="dialog" aria-modal="true" aria-labelledby="authTitle">
+  <div class="modal-box auth-box">
+    <button class="modal-close" id="authClose" type="button" aria-label="Close">×</button>
+    <div id="authOnline">
+      <h2 id="authTitle">Sign in</h2>
+      <p class="muted auth-lead" id="authLead">Keep your saved estimates and settings in your account.</p>
+      <div class="auth-tabs" role="tablist" aria-label="Sign in or create an account">
+        <button type="button" role="tab" id="tabSignIn" aria-selected="true">Sign in</button>
+        <button type="button" role="tab" id="tabRegister" aria-selected="false">Create account</button>
+      </div>
+      <form id="authForm" novalidate>
+        <label class="field" id="nameField" hidden><span>Your name</span><input id="authName" autocomplete="name" maxlength="60"></label>
+        <label class="field"><span>Email</span><input id="authEmail" type="email" autocomplete="email" maxlength="120"></label>
+        <label class="field"><span>Password</span><input id="authPassword" type="password" autocomplete="current-password" maxlength="200"></label>
+        <p class="auth-hint" id="passHint" hidden>At least 8 characters.</p>
+        <p class="auth-error" id="authError" role="alert"></p>
+        <button class="btn" type="submit" id="authSubmit">Sign in</button>
+      </form>
+    </div>
+    <div id="authOffline" hidden>
+      <h2>Sign-in needs the project's server</h2>
+      <p class="muted auth-lead">Accounts are checked by the Python server, which keeps them in a SQLite database. This copy of the website is running without it, so your history is saved in this browser instead.</p>
+      <p class="auth-lead">To use accounts, run the project on your computer with <b>run_website.bat</b> (Windows) or <code>python python/app.py</code>, then open <b>http://127.0.0.1:8000</b>.</p>
+      <button class="btn" type="button" id="authOk">OK</button>
+    </div>
   </div>
 </div>
 

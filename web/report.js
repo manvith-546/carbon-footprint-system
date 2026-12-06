@@ -27,6 +27,11 @@
   const pct = Math.round(100 * (models.length - cleaner - 1) / (models.length - 1));
 
   $("rDate").textContent = new Date().toLocaleDateString("en-IN", { day: "numeric", month: "long", year: "numeric" });
+  if (location.protocol !== "file:") {   // signed in through the project's server: put the name on the report
+    fetch("api/auth/me", { cache: "no-store" }).then(res => (res.ok ? res.json() : null)).then(j => {
+      if (j && j.user) $("rFor").textContent = `Prepared for ${j.user.name}`;
+    }).catch(() => {});
+  }
   $("rMake").textContent = c.make;
   $("rModel").textContent = c.model;
   $("rSpecs").textContent = [`${c.years} models`, F.classLabel(c.vehicle_class), `${c.engine_l.toFixed(1)} L ${c.fuel_name.toLowerCase()}`,
