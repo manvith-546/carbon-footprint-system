@@ -638,10 +638,17 @@
     $("authSubmit").textContent = reg ? "Create account" : "Sign in";
     $("authError").textContent = "";
   }
+  // Address of the project's server on the internet (PythonAnywhere); empty until it is online
+  const ONLINE_URL = "";
   function openAuth(mode) {
     authReturn = document.activeElement;
     $("authOnline").hidden = !account.available;
     $("authOffline").hidden = account.available;
+    const online = !account.available && ONLINE_URL && !location.href.startsWith(ONLINE_URL);
+    $("onlineHint").hidden = $("onlineLink").hidden = !online;
+    if (online) $("onlineLink").href = ONLINE_URL;
+    $("localLead").textContent = online ? "Or run the project on your computer with" : "To use accounts, run the project on your computer with";
+    $("authOk").className = online ? "outline" : "btn";
     if (account.available) setAuthMode(mode);
     $("authModal").classList.add("open");
     (account.available ? (mode === "register" ? $("authName") : $("authEmail")) : $("authOk")).focus();

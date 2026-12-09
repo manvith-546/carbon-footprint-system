@@ -73,6 +73,9 @@ def ensure_models():
     """Trains the models the first time (they are not stored on GitHub)."""
     if all(p.exists() for p in REQUIRED):
         return
+    if "python" not in Path(sys.executable).name.lower():
+        # inside a web server (for example PythonAnywhere): training needs a console
+        sys.exit("The models are missing. Run  python run_all.py  in a console once, then reload the web app.")
     print("First run: preparing the data and training the models (about a minute)...\n", flush=True)
     result = subprocess.run([sys.executable, str(ROOT / "run_all.py")], cwd=ROOT)
     if result.returncode != 0 or not all(p.exists() for p in REQUIRED):

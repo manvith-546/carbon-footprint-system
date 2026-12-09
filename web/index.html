@@ -328,8 +328,12 @@
     <div id="authOffline" hidden>
       <h2>Sign-in needs the project's server</h2>
       <p class="muted auth-lead">Accounts are checked by the Python server, which keeps them in a SQLite database. This copy of the website is running without it, so your history is saved in this browser instead.</p>
-      <p class="auth-lead">To use accounts, run the project on your computer with <b>run_website.bat</b> (Windows) or <code>python python/app.py</code>, then open <b>http://127.0.0.1:8000</b>.</p>
-      <button class="btn" type="button" id="authOk">OK</button>
+      <p class="auth-lead" id="onlineHint" hidden>The online version of the project has accounts: sign in there, from any device.</p>
+      <p class="auth-lead"><span id="localLead">To use accounts, run the project on your computer with</span> <b>run_website.bat</b> (Windows) or <code>python python/app.py</code>, then open <b>http://127.0.0.1:8000</b>.</p>
+      <div class="auth-actions">
+        <a class="btn" id="onlineLink" href="#" hidden>Open the online version</a>
+        <button class="btn" type="button" id="authOk">OK</button>
+      </div>
     </div>
   </div>
 </div>

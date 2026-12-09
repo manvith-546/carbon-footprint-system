@@ -137,6 +137,37 @@ The workflow then creates the `gh-pages` branch. Turn on Pages as described abov
 site appears at `https://YOUR-USERNAME.github.io/YOUR-REPOSITORY/`.
 </details>
 
+## Online with accounts (PythonAnywhere)
+
+GitHub Pages only serves files, so the site above runs without the Python server: it works,
+but sign-in is not available and history stays in the browser. To have accounts online, run the
+server on a free [PythonAnywhere](https://www.pythonanywhere.com) account. The site then lives
+at `https://USERNAME.pythonanywhere.com`, and the SQLite database with the accounts is kept
+between restarts.
+
+1. Create a free **Beginner** account on pythonanywhere.com. Your username becomes the address.
+2. On the dashboard, open a new **Bash** console and run:
+   ```
+   git clone https://github.com/manvith-546/carbon-footprint-system.git
+   cd carbon-footprint-system
+   python3.13 run_all.py
+   ```
+   This prepares the data and trains the models with PythonAnywhere's own libraries (about a
+   minute). If a package is reported missing, run `python3.13 -m pip install --user -r requirements.txt`
+   and try again.
+3. Open the **Web** tab > **Add a new web app** > **Next** > **Manual configuration** (not "Flask")
+   > **Python 3.13** > **Next**.
+4. In the **Code** section of the Web tab, click the **WSGI configuration file** link, delete
+   everything in it, paste the contents of [`deploy/pythonanywhere_wsgi.py`](deploy/pythonanywhere_wsgi.py)
+   and press **Save**. Nothing in it needs editing.
+5. Optionally turn on **Force HTTPS** in the **Security** section, then press the green **Reload**
+   button and open `https://USERNAME.pythonanywhere.com`.
+
+Free web apps pause after a month: log in and press the button on the Web tab that extends it.
+To bring in new changes from GitHub, run `cd ~/carbon-footprint-system && git pull` in a Bash
+console (and `python3.13 run_all.py` if the data or models changed), then press **Reload**.
+Accounts and saved estimates are in `data/history.db`, which `git pull` never touches.
+
 ## Project structure
 
 ```
@@ -171,6 +202,7 @@ site appears at `https://YOUR-USERNAME.github.io/YOUR-REPOSITORY/`.
 ├── sql/                        SQLite schema, queries, history table and builder
 ├── reports/                    charts and metrics.json (generated)
 ├── tests/                      test_api.py, check_consistency.js, fixtures/
+├── deploy/pythonanywhere_wsgi.py  entry point for running the server on PythonAnywhere
 ├── docs/screenshots/           pictures used in this README
 ├── .vscode/                    tasks, run configurations, recommended extensions
 └── .github/workflows/          GitHub Pages deployment and tests

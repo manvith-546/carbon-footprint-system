@@ -447,6 +447,8 @@ td b { font-weight: 700; }
 .auth-box h2 { font: 400 28px/1.15 var(--display); margin: 0 40px 6px 0; }
 .auth-lead { font-size: 14px; margin: 0 0 16px; }
 .auth-lead code { font-size: 13px; color: var(--gold); }
+.auth-actions { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; }
+.auth-actions .btn { display: inline-flex; align-items: center; text-decoration: none; }
 .auth-tabs { display: grid; grid-template-columns: 1fr 1fr; gap: 4px; padding: 4px; border-radius: 999px; background: var(--bg-2); border: 1px solid var(--line); margin-bottom: 18px; }
 .auth-tabs button { height: 36px; border: 0; border-radius: 999px; background: none; color: #cdd3d6; font-weight: 600; font-size: 14px; }
 .auth-tabs button[aria-selected="true"] { background: rgba(227, 184, 102, .16); color: var(--gold); box-shadow: inset 0 0 0 1px rgba(227, 184, 102, .5); }
