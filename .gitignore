@@ -9,7 +9,6 @@ env/
 models/*.joblib
 sql/carbon.db
 data/history.db
-data/secret_key.txt
 
 # Java build output
 java/out/

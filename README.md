@@ -31,11 +31,8 @@ it is driven, compares it with electric models, and recommends personalised ways
 - **Compare two cars:** any two models, petrol, diesel or electric, with the CO₂ and running
   cost over five years.
 - **My history:** save estimates and watch the trend. With the Flask server the history is kept
-  in a SQLite database, separately for each account; on the static website it is kept in the browser.
+  in a SQLite database; on the static website it is kept in the browser.
 - **Printable report:** a one-page A4 car carbon report to print or save as PDF.
-- **Accounts:** create an account and sign in to keep your saved estimates and settings (car,
-  driving and prices) on any device that uses the project's server. Passwords are
-  stored only as salted scrypt hashes.
 - **Machine learning:** regression predicts a car's CO₂ rating from its specifications, K-Means
   groups the cars into low, medium and high emission groups, and a classifier predicts the group
   from the specifications alone.
@@ -102,9 +99,7 @@ Every part of the project is a ready-made task (**Terminal > Run Task**) or a
 The website is plain HTML, CSS and JavaScript, so it also works without any server: open
 `web/index.html` in a browser, or right-click it in VS Code > **Open with Live Server**.
 Everything works, including both machine-learning models, because they are exported to
-`web/model.js`. Only two things need the Python server: accounts (sign-in), and keeping the
-history in the database. Without the server, the history is kept in the browser and the
-**Sign in** button explains how to start the server.
+`web/model.js`. Only the history is then kept in the browser instead of the database.
 
 ## The live website (GitHub Pages)
 
@@ -136,37 +131,6 @@ git push -u origin main
 The workflow then creates the `gh-pages` branch. Turn on Pages as described above, and the
 site appears at `https://YOUR-USERNAME.github.io/YOUR-REPOSITORY/`.
 </details>
-
-## Online with accounts (PythonAnywhere)
-
-GitHub Pages only serves files, so the site above runs without the Python server: it works,
-but sign-in is not available and history stays in the browser. To have accounts online, run the
-server on a free [PythonAnywhere](https://www.pythonanywhere.com) account. The site then lives
-at `https://USERNAME.pythonanywhere.com`, and the SQLite database with the accounts is kept
-between restarts.
-
-1. Create a free **Beginner** account on pythonanywhere.com. Your username becomes the address.
-2. On the dashboard, open a new **Bash** console and run:
-   ```
-   git clone https://github.com/manvith-546/carbon-footprint-system.git
-   cd carbon-footprint-system
-   python3.13 run_all.py
-   ```
-   This prepares the data and trains the models with PythonAnywhere's own libraries (about a
-   minute). If a package is reported missing, run `python3.13 -m pip install --user -r requirements.txt`
-   and try again.
-3. Open the **Web** tab > **Add a new web app** > **Next** > **Manual configuration** (not "Flask")
-   > **Python 3.13** > **Next**.
-4. In the **Code** section of the Web tab, click the **WSGI configuration file** link, delete
-   everything in it, paste the contents of [`deploy/pythonanywhere_wsgi.py`](deploy/pythonanywhere_wsgi.py)
-   and press **Save**. Nothing in it needs editing.
-5. Optionally turn on **Force HTTPS** in the **Security** section, then press the green **Reload**
-   button and open `https://USERNAME.pythonanywhere.com`.
-
-Free web apps pause after a month: log in and press the button on the Web tab that extends it.
-To bring in new changes from GitHub, run `cd ~/carbon-footprint-system && git pull` in a Bash
-console (and `python3.13 run_all.py` if the data or models changed), then press **Reload**.
-Accounts and saved estimates are in `data/history.db`, which `git pull` never touches.
 
 ## Project structure
 
@@ -202,7 +166,6 @@ Accounts and saved estimates are in `data/history.db`, which `git pull` never to
 ├── sql/                        SQLite schema, queries, history table and builder
 ├── reports/                    charts and metrics.json (generated)
 ├── tests/                      test_api.py, check_consistency.js, fixtures/
-├── deploy/pythonanywhere_wsgi.py  entry point for running the server on PythonAnywhere
 ├── docs/screenshots/           pictures used in this README
 ├── .vscode/                    tasks, run configurations, recommended extensions
 └── .github/workflows/          GitHub Pages deployment and tests
@@ -309,24 +272,11 @@ Start the server with `python python/app.py`, then:
 | GET | `/api/history` | saved estimates |
 | POST | `/api/history` | a profile as for `/api/estimate`, plus an optional `"note"` |
 | DELETE | `/api/history/<id>` or `/api/history` | delete one or all |
-| POST | `/api/auth/register` | `{"name": "Asha Rao", "email": "asha@example.com", "password": "at least 8 characters"}` |
-| POST | `/api/auth/login` | `{"email": "asha@example.com", "password": "..."}` |
-| POST | `/api/auth/logout` | |
-| GET | `/api/auth/me` | who is signed in, with their saved settings |
-| PUT | `/api/auth/settings` | `{"car_id": 425, "km_month": 1000, "fuel_price": 100}` (signed in) |
 
 `/api/predict` returns the CO₂ rating and the emission group with its probabilities.
 `fuel_type` uses the dataset's codes: `Z` premium petrol, `X` regular petrol, `D` diesel,
 `E` ethanol (E85). Car ids are in `data/processed/bmw_mercedes_models.csv`. The history is kept
 in `data/history.db` (set `HISTORY_DB` to use another file).
-
-**Accounts.** Signing in sets a signed, HTTP-only cookie that lasts 30 days. History is kept per
-account: estimates saved while signed in belong to that account, and estimates saved while
-signed out stay separate. Passwords are never stored, only a salted scrypt hash
-(`werkzeug.security`). After 5 wrong passwords for an email, sign-in for that email pauses for
-10 minutes. The cookie is signed with the `SECRET_KEY` environment variable, or a random key
-saved in `data/secret_key.txt` on the first run; that file and `data/history.db` are in
-`.gitignore`, so they never go to GitHub.
 
 ## Tests
 
@@ -334,11 +284,10 @@ saved in `data/secret_key.txt` on the first run; that file and `data/history.db`
 python tests/test_api.py
 ```
 
-34 checks: the Flask API (including bad input, the fuel-bill mode and the history), accounts
-(sign-up, sign-in, wrong passwords, each user's own history, settings, upgrading an older
-database), the Python estimator, the website scripts (needs Node.js) and the Java app (needs a
-JDK). The Python, Java and JavaScript estimates must agree, every recommendation in the
-website must match Python, and both in-browser models must match scikit-learn exactly.
+18 checks: the Flask API (including bad input, the fuel-bill mode and the history), the Python
+estimator, the website scripts (needs Node.js) and the Java app (needs a JDK). The Python, Java
+and JavaScript estimates must agree, every recommendation in the website must match Python,
+and both in-browser models must match scikit-learn exactly.
 
 ## Datasets
 
@@ -368,8 +317,6 @@ The tree and LPG factors are in `data/emission_factors.csv` with their sources.
   R² is 0.80; the model with fuel consumption reaches 0.99.
 - The bands (Low under 1.5 t, Moderate under 3 t, High under 5 t a year) are defined by this
   project, not an official standard.
-- Accounts work only while the project runs with its Python server. The GitHub Pages copy is
-  a static website, so it cannot check passwords.
 
 ## Team
 

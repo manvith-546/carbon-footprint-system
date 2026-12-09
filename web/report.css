@@ -29,9 +29,6 @@ h1, h2, h3, p, ul, dl, dd { margin: 0; padding: 0; }
 .head h1 { font: 400 30px/1 var(--display); }
 .head p { color: var(--muted); font-size: 12px; margin-top: 4px; }
 .head .date { font-weight: 600; color: var(--ink); }
-.date-block { text-align: right; }
-.head .for { margin-top: 2px; }
-.head .for:empty { display: none; }
 
 .car .make { color: var(--gold); font-weight: 700; font-size: 13px; }
 .car h2 { font: 400 34px/1.05 var(--display); margin-top: 2px; }
