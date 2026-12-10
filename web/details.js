@@ -157,7 +157,7 @@
     $("importance").innerHTML = imp.map(([k, v]) =>
       `<div class="b" data-tip="<b>${nice(k)}</b>${fmt(100 * v, 1)}% of the model's importance"><span>${nice(k)}</span><span><span class="t" style="display:block;width:${100 * v / top}%"></span></span><span class="v">${fmt(100 * v)}%</span></div>`).join("");
     $("tierTable").tBodies[0].innerHTML = m.kmeans.tiers.map(t =>
-      `<tr><td>${t.tier}</td><td class="num">${t.cars}</td><td class="num">${t.engine_l.toFixed(1)}</td><td class="num">${t.fuel_comb.toFixed(1)}</td><td class="num">${fmt(t.co2_g_km)}</td></tr>`).join("");
+      `<tr><td>${t.tier}</td><td class="num">${fmt(t.co2_min)}–${fmt(t.co2_max)}</td><td class="num">${t.cars}</td><td class="num">${t.engine_l.toFixed(1)}</td><td class="num">${t.fuel_comb.toFixed(1)}</td><td class="num">${fmt(t.co2_g_km)}</td></tr>`).join("");
     $("silNote").textContent = `Silhouette score with three clusters: ${m.kmeans.silhouette_by_k["3"]}. Three was chosen so the tiers read as low, medium and high.`;
     $("factorTable").tBodies[0].innerHTML = D.factorTable.map(f =>
       `<tr><td>${esc(f.key.replace(/_/g, " "))}</td><td class="num">${f.value}</td><td>${esc(f.unit)}</td><td>${esc(f.source)}</td></tr>`).join("");

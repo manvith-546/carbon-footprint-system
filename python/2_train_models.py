@@ -8,7 +8,8 @@ Step 2 - Train the machine-learning models.
        "full" model : same + combined fuel consumption (almost exact, because
                       CO2 is physically proportional to the fuel burned)
      Linear Regression, Random Forest and Gradient Boosting are compared.
-  B. Clustering  - K-Means groups the cars into Low / Medium / High emission tiers.
+  B. Clustering  - K-Means groups the cars into Low / Medium / High emission tiers
+                    by their rated CO2, so a car with lower CO2 is never in a higher group.
   C. Classification - predict a car's emission group (Low / Medium / High) from
      its specifications alone. Logistic Regression, Random Forest and Gradient
      Boosting are compared; accuracy, macro F1 and a confusion matrix are reported.
@@ -48,7 +49,7 @@ CAT = ["make", "vehicle_class", "transmission", "fuel_type", "performance", "awd
 NUM_SPEC = ["engine_l", "cylinders"]
 NUM_FULL = NUM_SPEC + ["fuel_comb"]
 TARGET = "co2_g_km"
-CLUSTER_FEATURES = ["engine_l", "cylinders", "fuel_comb", "co2_g_km"]
+CLUSTER_FEATURES = ["co2_g_km"]   # groups follow the CO2 rating only
 
 # Chart colours (colour-blind-safe pair): BMW blue, Mercedes-Benz orange
 BLUE, ORANGE, INK, GRID = "#2a78d6", "#eb6834", "#1d2b30", "#d9dedd"
@@ -244,7 +245,8 @@ def main():
     models_df.to_csv(DATA / "bmw_mercedes_models_clustered.csv", index=False)
     tier_summary = (models_df.groupby("tier")
                     .agg(cars=("id", "count"), engine_l=("engine_l", "mean"),
-                         fuel_comb=("fuel_comb", "mean"), co2_g_km=("co2_g_km", "mean"))
+                         fuel_comb=("fuel_comb", "mean"), co2_g_km=("co2_g_km", "mean"),
+                         co2_min=("co2_g_km", "min"), co2_max=("co2_g_km", "max"))
                     .round(1).reindex(["Low", "Medium", "High"]))
     print("\nEmission tiers:\n", tier_summary)
 

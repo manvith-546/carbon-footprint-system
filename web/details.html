@@ -102,7 +102,7 @@
       <div>
         <h3>Clustering: three emission tiers (K-Means)</h3>
         <div class="table-wrap"><table class="data" id="tierTable"><thead><tr>
-          <th>Tier</th><th class="num">Models</th><th class="num">Engine L</th><th class="num">L/100 km</th><th class="num">CO₂ g/km</th>
+          <th>Tier</th><th class="num">CO₂ range g/km</th><th class="num">Models</th><th class="num">Engine L</th><th class="num">L/100 km</th><th class="num">CO₂ g/km</th>
         </tr></thead><tbody></tbody></table></div>
         <p class="hint" id="silNote"></p>
       </div>
@@ -110,7 +110,7 @@
     <div class="cols cls-cols">
       <div>
         <h3>Classification: which emission group is a car in?</h3>
-        <p class="lead">K-Means found the groups using fuel use and CO₂. The classifier predicts the group from the specifications alone, so it can place a car before anyone has measured it.</p>
+        <p class="lead">K-Means found the groups from the rated CO₂ alone, so a car with lower CO₂ is never in a higher group. The classifier predicts the group from the specifications alone, so it can place a car before anyone has measured it.</p>
         <div class="table-wrap"><table class="data" id="clsTable"><thead><tr>
           <th>Algorithm</th><th class="num">CV macro F1</th><th class="num">Test accuracy</th><th class="num">Test macro F1</th>
         </tr></thead><tbody></tbody></table></div>

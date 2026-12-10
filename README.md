@@ -226,31 +226,33 @@ It powers the predictor on the project-details page and the `/api/predict` endpo
 
 ### 4. Clustering: emission groups
 
-K-Means (k = 3) on engine size, cylinders, fuel consumption and CO₂ groups the 1,014 variants:
+K-Means (k = 3) on the rated CO₂ groups the 1,014 variants, so the groups follow the CO₂ rating:
+a car with lower CO₂ is never placed in a higher group.
 
-| Group | Variants | Avg. engine | Avg. fuel | Avg. CO₂ |
-|---|---|---|---|---|
-| Low | 292 | 2.0 L | 9.2 L/100 km | 214 g/km |
-| Medium | 348 | 3.0 L | 10.6 L/100 km | 247 g/km |
-| High | 374 | 4.5 L | 13.8 L/100 km | 322 g/km |
+| Group | CO₂ range | Variants | Avg. engine | Avg. fuel | Avg. CO₂ |
+|---|---|---|---|---|---|
+| Low | 179–248 g/km | 472 | 2.5 L | 9.4 L/100 km | 218 g/km |
+| Medium | 249–312 g/km | 323 | 3.6 L | 12.0 L/100 km | 279 g/km |
+| High | 313–508 g/km | 219 | 4.5 L | 14.8 L/100 km | 346 g/km |
 
-The silhouette score is 0.53. Two clusters score slightly higher (0.58), but three reads
+The silhouette score is 0.59. Two clusters score slightly higher (0.62), but three reads
 naturally as low, medium and high.
 
 ### 5. Classification: predicting the emission group
 
-K-Means needs the fuel use and CO₂. A classifier learns to predict the group from the
-specifications alone. Logistic Regression, Random Forest and Gradient Boosting are compared
-by cross-validated macro F1 (grouped by model name); Random Forest is chosen and then tested
-once on 169 unseen cars: **92.9% accuracy, macro F1 0.937**.
+The groups come from the CO₂ rating. A classifier learns to predict the group from the
+specifications alone, before the CO₂ is known. Logistic Regression, Random Forest and Gradient
+Boosting are compared by cross-validated macro F1 (grouped by model name); Random Forest is
+chosen and then tested once on 169 unseen cars: **75.7% accuracy, macro F1 0.737**.
 
 | Actual ↓ / Predicted → | Low | Medium | High |
 |---|---|---|---|
-| **Low** | 40 | 0 | 0 |
-| **Medium** | 0 | 52 | 11 |
-| **High** | 0 | 1 | 65 |
+| **Low** | 64 | 4 | 8 |
+| **Medium** | 13 | 40 | 15 |
+| **High** | 0 | 1 | 24 |
 
-Only neighbouring groups are confused; no Low car is called High or the other way round.
+Medium is the hardest group: engines of the same size can fall on either side of a CO₂
+boundary, so the specifications alone cannot always tell which side a car is on.
 
 ### 6. Recommendation (hybrid)
 
